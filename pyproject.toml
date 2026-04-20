@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dspy-ladybug"
+version = "0.1.0"
+description = "DSPy RLM with LadybugDB (Cypher) state storage"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "dspy-repl",
+    "real_ladybug",
+    "pyarrow>=15.0.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dspy_ladybug"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "N", "Q", "RUF"]
+ignore = ["E501", "N802", "N803", "N806", "RUF005", "RUF022", "UP035"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
