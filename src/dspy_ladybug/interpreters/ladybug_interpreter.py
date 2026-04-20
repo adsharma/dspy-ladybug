@@ -157,7 +157,11 @@ class LadybugInterpreter:
         except Exception:
             pass
 
-        if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
+        if (
+            isinstance(value, list)
+            and value
+            and all(isinstance(item, dict) for item in value)
+        ):
             self._create_node_table_from_dicts(conn, safe_name, value)
             self._insert_dicts(conn, safe_name, value)
             return
@@ -185,15 +189,19 @@ class LadybugInterpreter:
             cleaned = "_" + cleaned
         return cleaned
 
-    def _create_node_table_from_dicts(self, conn: Any, table_name: str, items: list[dict]) -> None:
+    def _create_node_table_from_dicts(
+        self, conn: Any, table_name: str, items: list[dict]
+    ) -> None:
         columns = self._infer_columns_from_dicts(items)
-        col_defs = [f"id INT64 PRIMARY KEY"]
+        col_defs = ["id INT64 PRIMARY KEY"]
         for col_name, col_type in columns.items():
             col_defs.append(f"{self._quote_ident(col_name)} {col_type}")
         ddl = f"CREATE NODE TABLE {self._quote_ident(table_name)} ({', '.join(col_defs)});"
         conn.execute(ddl)
 
-    def _create_node_table_from_primitives(self, conn: Any, table_name: str, items: list[Any]) -> None:
+    def _create_node_table_from_primitives(
+        self, conn: Any, table_name: str, items: list[Any]
+    ) -> None:
         col_type = self._infer_type_for_values(items)
         ddl = f"CREATE NODE TABLE {self._quote_ident(table_name)} (id INT64 PRIMARY KEY, value {col_type});"
         conn.execute(ddl)
@@ -206,7 +214,9 @@ class LadybugInterpreter:
             for col in columns:
                 val = item.get(col)
                 props.append(f"{self._quote_ident(col)}: {self._cypher_literal(val)}")
-            parts.append(f"(n{idx}:{self._quote_ident(table_name)} {{{', '.join(props)}}})")
+            parts.append(
+                f"(n{idx}:{self._quote_ident(table_name)} {{{', '.join(props)}}})"
+            )
         # Batch into groups to avoid overly long statements.
         batch_size = 100
         for i in range(0, len(parts), batch_size):
@@ -217,7 +227,9 @@ class LadybugInterpreter:
     def _insert_primitives(self, conn: Any, table_name: str, items: list[Any]) -> None:
         parts: list[str] = []
         for idx, val in enumerate(items):
-            parts.append(f"(n{idx}:{self._quote_ident(table_name)} {{id: {idx}, value: {self._cypher_literal(val)}}})")
+            parts.append(
+                f"(n{idx}:{self._quote_ident(table_name)} {{id: {idx}, value: {self._cypher_literal(val)}}})"
+            )
         batch_size = 100
         for i in range(0, len(parts), batch_size):
             batch = parts[i : i + batch_size]
@@ -246,7 +258,7 @@ class LadybugInterpreter:
                 return "INT64"
             if isinstance(val, float):
                 return "DOUBLE"
-            if isinstance(val, (list, dict)):
+            if isinstance(val, list | dict):
                 return "JSON"
             return "STRING"
         return "STRING"
@@ -261,15 +273,15 @@ class LadybugInterpreter:
             return str(value)
         if isinstance(value, float):
             return str(value)
-        if isinstance(value, (list, dict)):
+        if isinstance(value, list | dict):
             return json.dumps(value, ensure_ascii=False)
-        # String – escape single quotes and wrap in single quotes.
+        # String - escape single quotes and wrap in single quotes.
         s = str(value).replace("\\", "\\\\").replace("'", "\\'")
         return f"'{s}'"
 
     @staticmethod
     def _quote_ident(name: str) -> str:
-        return '`' + name.replace('`', '``') + '`'
+        return "`" + name.replace("`", "``") + "`"
 
     # ------------------------------------------------------------------
     # Execution
@@ -411,7 +423,7 @@ class LadybugInterpreter:
     @staticmethod
     def _parse_tool_args(args_str: str) -> list[Any]:
         args: list[Any] = []
-        pattern = r'''(?:"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null))'''
+        pattern = r"""(?:"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null))"""
         i = 0
         while i < len(args_str):
             while i < len(args_str) and args_str[i] in " \t\n\r,":
@@ -430,7 +442,9 @@ class LadybugInterpreter:
                 args.append(m.group(2).replace("\\'", "'").replace("\\\\", "\\"))
             elif m.group(3) is not None:
                 num = m.group(3)
-                args.append(float(num) if ("." in num or "e" in num.lower()) else int(num))
+                args.append(
+                    float(num) if ("." in num or "e" in num.lower()) else int(num)
+                )
             elif m.group(4) is not None:
                 v = m.group(4).lower()
                 args.append(True if v == "true" else False if v == "false" else None)
@@ -444,6 +458,7 @@ class LadybugInterpreter:
         def worker() -> None:
             try:
                 import inspect
+
                 sig = inspect.signature(fn)
                 if "cancel_event" in sig.parameters:
                     result = fn(*args, cancel_event=cancel_event)
@@ -460,7 +475,9 @@ class LadybugInterpreter:
         thread.join(self.tool_timeout_seconds)
         if thread.is_alive():
             cancel_event.set()
-            raise TimeoutError(f"Tool call timed out after {self.tool_timeout_seconds:.1f}s.")
+            raise TimeoutError(
+                f"Tool call timed out after {self.tool_timeout_seconds:.1f}s."
+            )
         ok, payload = result_queue.get_nowait()
         if ok:
             return payload
@@ -470,7 +487,7 @@ class LadybugInterpreter:
     def _format_tool_result(result: Any) -> str:
         if result is None:
             return "(null)"
-        if isinstance(result, (str, int, float, bool)):
+        if isinstance(result, str | int | float | bool):
             return str(result)
         try:
             return json.dumps(result, ensure_ascii=False)
@@ -536,7 +553,7 @@ class LadybugInterpreter:
                     pass
             while result.has_next():
                 row = result.get_next()
-                if hasattr(row, "__iter__") and not isinstance(row, (str, bytes)):
+                if hasattr(row, "__iter__") and not isinstance(row, str | bytes):
                     rows.append(list(row))
                 else:
                     rows.append([row])
@@ -558,7 +575,9 @@ class LadybugInterpreter:
         for batch in view.to_batches():
             for row_idx in range(batch.num_rows):
                 rows.append([str(batch.column(col)[row_idx]) for col in columns])
-        return self._format_ascii_table(columns, rows, total_rows=total, truncated=truncated)
+        return self._format_ascii_table(
+            columns, rows, total_rows=total, truncated=truncated
+        )
 
     def _format_pandas_df(self, df: Any) -> str:
         total = len(df)
@@ -566,7 +585,9 @@ class LadybugInterpreter:
         view = df.head(self.max_display_rows)
         columns = list(view.columns)
         rows = [[str(v) for v in row] for row in view.values]
-        return self._format_ascii_table(columns, rows, total_rows=total, truncated=truncated)
+        return self._format_ascii_table(
+            columns, rows, total_rows=total, truncated=truncated
+        )
 
     def _format_ascii_table(
         self,
@@ -584,9 +605,18 @@ class LadybugInterpreter:
         for row in str_rows:
             for i, cell in enumerate(row):
                 widths[i] = max(widths[i], len(cell))
-        header = "| " + " | ".join(columns[i].ljust(widths[i]) for i in range(len(columns))) + " |"
+        header = (
+            "| "
+            + " | ".join(columns[i].ljust(widths[i]) for i in range(len(columns)))
+            + " |"
+        )
         sep = "|-" + "-|-".join("-" * widths[i] for i in range(len(columns))) + "-|"
-        body = ["| " + " | ".join(row[i].ljust(widths[i]) for i in range(len(columns))) + " |" for row in str_rows]
+        body = [
+            "| "
+            + " | ".join(row[i].ljust(widths[i]) for i in range(len(columns)))
+            + " |"
+            for row in str_rows
+        ]
         total = total_rows if total_rows is not None else len(rows)
         summary = f"({total} rows)"
         if truncated:
@@ -613,8 +643,8 @@ class LadybugInterpreter:
         if hasattr(result, "has_next") and hasattr(result, "get_next"):
             if result.has_next():
                 row = result.get_next()
-                if hasattr(row, "__iter__") and not isinstance(row, (str, bytes)):
-                    return list(row)[0]
+                if hasattr(row, "__iter__") and not isinstance(row, str | bytes):
+                    return next(iter(row))
                 return row
         return None
 

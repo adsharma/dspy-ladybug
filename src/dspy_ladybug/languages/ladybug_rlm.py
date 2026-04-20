@@ -7,12 +7,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING, Any, Callable
 
-from pydantic import Field
-
 from dspy_repl.compat import dspy, ensure_signature, get_active_lm, translate_field_type
 from dspy_repl.core.base_rlm import BaseReplRLM
 from dspy_repl.core.code_interpreter import CodeInterpreter
 from dspy_repl.core.repl_types import REPLEntry, REPLHistory, REPLVariable
+from pydantic import Field
+
 from dspy_ladybug.interpreters.ladybug_interpreter import LadybugInterpreter
 
 if TYPE_CHECKING:
@@ -37,12 +37,18 @@ class LadybugREPLHistory(REPLHistory):
         if not self.entries:
             return "You have not interacted with the Cypher REPL environment yet."
         return "\n".join(
-            entry.format(index=i, max_output_chars=self.max_output_chars) for i, entry in enumerate(self.entries)
+            entry.format(index=i, max_output_chars=self.max_output_chars)
+            for i, entry in enumerate(self.entries)
         )
 
-    def append(self, *, reasoning: str = "", code: str, output: str) -> LadybugREPLHistory:
+    def append(
+        self, *, reasoning: str = "", code: str, output: str
+    ) -> LadybugREPLHistory:
         new_entry = LadybugREPLEntry(reasoning=reasoning, code=code, output=output)
-        return LadybugREPLHistory(entries=list(self.entries) + [new_entry], max_output_chars=self.max_output_chars)
+        return LadybugREPLHistory(
+            entries=list(self.entries) + [new_entry],
+            max_output_chars=self.max_output_chars,
+        )
 
 
 LADYBUG_ACTION_INSTRUCTIONS_TEMPLATE = """You are tasked with producing the following outputs given the inputs {inputs}:
@@ -121,11 +127,15 @@ class LadybugRLM(BaseReplRLM):
     def _format_output(self, output: str) -> str:
         return output or "(no output - did your Cypher return rows?)"
 
-    def _missing_outputs_hint(self, output_field_names: list[str], missing: set[str]) -> str:
+    def _missing_outputs_hint(
+        self, output_field_names: list[str], missing: set[str]
+    ) -> str:
         pairs = ", ".join(f"{name}: {name}" for name in output_field_names)
         return f"[Error] Missing output fields: {sorted(missing)}. Use RETURN SUBMIT({{{pairs}}})"
 
-    def _create_interpreter(self, execution_tools: dict[str, Callable]) -> CodeInterpreter:
+    def _create_interpreter(
+        self, execution_tools: dict[str, Callable]
+    ) -> CodeInterpreter:
         return LadybugInterpreter(
             db_path=self._db_path,
             graph_name=self._graph_name,
@@ -135,7 +145,9 @@ class LadybugRLM(BaseReplRLM):
             statement_timeout_seconds=self._statement_timeout_seconds,
         )
 
-    def _variables_info_for_prompt(self, repl: CodeInterpreter, variables: list[REPLVariable]) -> str:
+    def _variables_info_for_prompt(
+        self, repl: CodeInterpreter, variables: list[REPLVariable]
+    ) -> str:
         generation = -1
         if hasattr(repl, "get_profile"):
             try:
@@ -144,7 +156,10 @@ class LadybugRLM(BaseReplRLM):
                 generation = -1
 
         cache_key = (generation, tuple((v.name, v.total_length) for v in variables))
-        if cache_key == self._variables_info_cache_key and self._variables_info_cache_value is not None:
+        if (
+            cache_key == self._variables_info_cache_key
+            and self._variables_info_cache_value is not None
+        ):
             return self._variables_info_cache_value
 
         all_table_info: list[dict[str, Any]] = []
@@ -156,7 +171,10 @@ class LadybugRLM(BaseReplRLM):
                 if hasattr(result, "get_as_arrow"):
                     table = result.get_as_arrow()
                     for row_idx in range(table.num_rows):
-                        row = {col: table.column(col)[row_idx].as_py() for col in table.column_names}
+                        row = {
+                            col: table.column(col)[row_idx].as_py()
+                            for col in table.column_names
+                        }
                         all_table_info.append(row)
                 elif hasattr(result, "has_next"):
                     while result.has_next():
@@ -202,7 +220,9 @@ class LadybugRLM(BaseReplRLM):
         if schema_lines:
             lines.append("Database tables:\n" + "\n".join(schema_lines))
 
-        formatted = "\n\n".join(lines) if lines else "\n\n".join(v.format() for v in variables)
+        formatted = (
+            "\n\n".join(lines) if lines else "\n\n".join(v.format() for v in variables)
+        )
         self._variables_info_cache_key = cache_key
         self._variables_info_cache_value = formatted
         return formatted
@@ -223,7 +243,9 @@ class LadybugRLM(BaseReplRLM):
         def _query_lm(prompt: str) -> str:
             target_lm = get_active_lm(self.sub_lm)
             if target_lm is None:
-                raise RuntimeError("No LM configured. Use dspy.configure(lm=...) or pass sub_lm to LadybugRLM.")
+                raise RuntimeError(
+                    "No LM configured. Use dspy.configure(lm=...) or pass sub_lm to LadybugRLM."
+                )
             response = target_lm(prompt)
             if isinstance(response, list) and response:
                 item = response[0]
@@ -244,7 +266,9 @@ class LadybugRLM(BaseReplRLM):
             _check_and_increment(len(prompts))
             results: dict[int, str] = {}
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                future_to_idx = {executor.submit(_query_lm, p): i for i, p in enumerate(prompts)}
+                future_to_idx = {
+                    executor.submit(_query_lm, p): i for i, p in enumerate(prompts)
+                }
                 for future in as_completed(future_to_idx):
                     idx = future_to_idx[future]
                     try:
@@ -258,9 +282,16 @@ class LadybugRLM(BaseReplRLM):
 
     def _build_signatures(self) -> tuple[Signature, Signature]:
         inputs_str = ", ".join(f"`{n}`" for n in self.signature.input_fields)
-        final_output_pairs = ", ".join(f"{name}: {name}" for name in self.signature.output_fields.keys())
-        output_fields = "\n".join(f"- {translate_field_type(n, f)}" for n, f in self.signature.output_fields.items())
-        task_instructions = f"{self.signature.instructions}\n\n" if self.signature.instructions else ""
+        final_output_pairs = ", ".join(
+            f"{name}: {name}" for name in self.signature.output_fields.keys()
+        )
+        output_fields = "\n".join(
+            f"- {translate_field_type(n, f)}"
+            for n, f in self.signature.output_fields.items()
+        )
+        task_instructions = (
+            f"{self.signature.instructions}\n\n" if self.signature.instructions else ""
+        )
         tool_docs = self._format_tool_docs(self._user_tools)
 
         action_sig = (
@@ -276,7 +307,11 @@ class LadybugRLM(BaseReplRLM):
                 + tool_docs,
             )
             .append(
-                "variables_info", dspy.InputField(desc="Node labels and metadata available in Cypher REPL"), type_=str
+                "variables_info",
+                dspy.InputField(
+                    desc="Node labels and metadata available in Cypher REPL"
+                ),
+                type_=str,
             )
             .append(
                 "repl_history",
@@ -285,16 +320,24 @@ class LadybugRLM(BaseReplRLM):
             )
             .append(
                 "iteration",
-                dspy.InputField(desc="Current iteration number (1-indexed) out of max_iterations"),
+                dspy.InputField(
+                    desc="Current iteration number (1-indexed) out of max_iterations"
+                ),
                 type_=str,
             )
             .append(
                 "reasoning",
-                dspy.OutputField(desc="Think step-by-step: what do you know? What remains? Plan your next Cypher action."),
+                dspy.OutputField(
+                    desc="Think step-by-step: what do you know? What remains? Plan your next Cypher action."
+                ),
                 type_=str,
             )
             .append(
-                "code", dspy.OutputField(desc="Cypher code to execute. Use markdown code block format."), type_=str
+                "code",
+                dspy.OutputField(
+                    desc="Cypher code to execute. Use markdown code block format."
+                ),
+                type_=str,
             )
         )
 
@@ -302,15 +345,20 @@ class LadybugRLM(BaseReplRLM):
 
 Review your trajectory to see what information you gathered and what values you computed, then provide the final outputs."""
         extended_task_instructions = (
-            "The trajectory was generated with the following objective: \n" + task_instructions + "\n"
+            "The trajectory was generated with the following objective: \n"
+            + task_instructions
+            + "\n"
             if task_instructions
             else ""
         )
         extract_sig = dspy.Signature(
-            {**self.signature.output_fields}, extended_task_instructions + extract_instructions
+            {**self.signature.output_fields},
+            extended_task_instructions + extract_instructions,
         )
         extract_sig = extract_sig.prepend(
-            "repl_history", dspy.InputField(desc="Your Cypher REPL interactions so far"), type_=LadybugREPLHistory
+            "repl_history",
+            dspy.InputField(desc="Your Cypher REPL interactions so far"),
+            type_=LadybugREPLHistory,
         )
         extract_sig = extract_sig.prepend(
             "variables_info",
@@ -335,18 +383,26 @@ Review your trajectory to see what information you gathered and what values you 
             repl_history=history,
             iteration=f"{iteration + 1}/{self.max_iterations}",
         )
-        self._run_profile["prompt_seconds"] = self._run_profile.get("prompt_seconds", 0.0) + time.perf_counter() - prompt_started
+        self._run_profile["prompt_seconds"] = (
+            self._run_profile.get("prompt_seconds", 0.0)
+            + time.perf_counter()
+            - prompt_started
+        )
         self._log_iteration(iteration, action)
 
         try:
             code = self._strip_code_fences(action.code)
             if not code:
-                result = "[Error] Model returned empty Cypher/REPL code for this iteration."
+                result = (
+                    "[Error] Model returned empty Cypher/REPL code for this iteration."
+                )
             else:
                 result = repl.execute(code, variables=dict(input_args))
         except Exception as e:
             result = f"[Error] {e}"
-        return self._process_execution_result(action, result, history, output_field_names)
+        return self._process_execution_result(
+            action, result, history, output_field_names
+        )
 
     async def _aexecute_iteration(
         self,
@@ -364,18 +420,26 @@ Review your trajectory to see what information you gathered and what values you 
             repl_history=history,
             iteration=f"{iteration + 1}/{self.max_iterations}",
         )
-        self._run_profile["prompt_seconds"] = self._run_profile.get("prompt_seconds", 0.0) + time.perf_counter() - prompt_started
+        self._run_profile["prompt_seconds"] = (
+            self._run_profile.get("prompt_seconds", 0.0)
+            + time.perf_counter()
+            - prompt_started
+        )
         self._log_iteration(iteration, action)
 
         try:
             code = self._strip_code_fences(action.code)
             if not code:
-                result = "[Error] Model returned empty Cypher/REPL code for this iteration."
+                result = (
+                    "[Error] Model returned empty Cypher/REPL code for this iteration."
+                )
             else:
                 result = repl.execute(code, variables=dict(input_args))
         except Exception as e:
             result = f"[Error] {e}"
-        return self._process_execution_result(action, result, history, output_field_names)
+        return self._process_execution_result(
+            action, result, history, output_field_names
+        )
 
     def _sync_last_profile(self, repl: CodeInterpreter) -> None:
         interpreter_profile: dict[str, float] = {}
@@ -398,7 +462,9 @@ Review your trajectory to see what information you gathered and what values you 
         with self._interpreter_context(execution_tools) as repl:
             history = self._new_history()
             for iteration in range(self.max_iterations):
-                result = self._execute_iteration(repl, variables, history, iteration, input_args, output_field_names)
+                result = self._execute_iteration(
+                    repl, variables, history, iteration, input_args, output_field_names
+                )
                 if isinstance(result, dspy.Prediction):
                     self._sync_last_profile(repl)
                     return result
@@ -428,4 +494,6 @@ Review your trajectory to see what information you gathered and what values you 
                 history = result
             variables_info = self._variables_info_for_prompt(repl, variables)
             self._sync_last_profile(repl)
-            return await self._aextract_fallback(variables_info, history, output_field_names)
+            return await self._aextract_fallback(
+                variables_info, history, output_field_names
+            )

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from dspy_repl.core.code_interpreter import CodeInterpreterError, FinalOutput
+
 from dspy_ladybug.languages.ladybug_rlm import LadybugRLM
 from tests.helpers.mock_interpreter import MockInterpreter
 from tests.helpers.predictor_factory import make_mock_predictor
@@ -28,7 +29,9 @@ def test_ladybug_single_iteration_submit(lm_context) -> None:
 
 
 def test_ladybug_error_recovery(lm_context) -> None:
-    mock = MockInterpreter(responses=[CodeInterpreterError("bad cypher"), FinalOutput({"answer": "ok"})])
+    mock = MockInterpreter(
+        responses=[CodeInterpreterError("bad cypher"), FinalOutput({"answer": "ok"})]
+    )
     with lm_context([{"answer": "ok"}]):
         rlm = LadybugRLM("context -> answer", interpreter=mock, max_iterations=3)
         rlm.generate_action = make_mock_predictor(
@@ -46,7 +49,9 @@ def test_ladybug_fallback_extract_after_max_iterations(lm_context) -> None:
     mock = MockInterpreter(responses=["rows", "rows"])
     with lm_context([{"answer": "fallback"}]):
         rlm = LadybugRLM("context -> answer", interpreter=mock, max_iterations=2)
-        rlm.generate_action = make_mock_predictor([{"reasoning": "explore", "code": "MATCH (n:context) RETURN n LIMIT 1;"}])
+        rlm.generate_action = make_mock_predictor(
+            [{"reasoning": "explore", "code": "MATCH (n:context) RETURN n LIMIT 1;"}]
+        )
         rlm.extract = make_mock_predictor([{"answer": "fallback"}])
         result = rlm(context="test")
         assert result.answer == "fallback"
